@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using System.Collections.Generic;
 
 [Serializable]
@@ -58,6 +59,7 @@ public class PlayerMov : MonoBehaviour
     public bool brakeAssist = true;
     [HideInInspector] public Vector2 userInput = Vector2.zero;
     public float downforce = 0.16f;
+    public float driveForce = 100f;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
@@ -93,9 +95,19 @@ public class PlayerMov : MonoBehaviour
     void Update()
     {
         // Player input
-        userInput.x = Mathf.Lerp(userInput.x, Input.GetAxisRaw("Horizontal") / (1 + rb.linearVelocity.magnitude / 28f), 0.2f);
-        userInput.y = Mathf.Lerp(userInput.y, Input.GetAxisRaw("Vertical"), 0.2f);
-        bool isBraking = Input.GetKey(KeyCode.S) && forwards;
+        Keyboard kb = Keyboard.current;
+        float horizontalInput = 0f;
+        float verticalInput = 0f;
+        bool brakeInput = false;
+        if(kb != null)
+        {
+            horizontalInput = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1f : 0f);
+            verticalInput = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
+            brakeInput = kb.spaceKey.isPressed;
+        }
+        userInput.x = Mathf.Lerp(userInput.x, horizontalInput / (1 + rb.linearVelocity.magnitude / 28f), 0.2f);
+        userInput.y = Mathf.Lerp(userInput.y, verticalInput, 0.2f);
+        bool isBraking = brakeInput && forwards;
         if (isBraking) userInput.y = 0;
 
         float maxSlip = 0;
@@ -141,6 +153,7 @@ public class PlayerMov : MonoBehaviour
     void FixedUpdate(){
 
             rb.AddForce(-transform.up * rb.linearVelocity.magnitude * downforce);
+            
             foreach(var w in wheel)
             {
                 RaycastHit hit;
@@ -159,6 +172,7 @@ public class PlayerMov : MonoBehaviour
                 float lateralVel = w.localVelocity.x;
 
                 bool grounded = Physics.Raycast(w.wheelPosition, -transform.up, out hit, raylen);
+                
                 Vector3 springDir = Vector3.zero;
             if (grounded)
             {
@@ -185,8 +199,8 @@ public class PlayerMov : MonoBehaviour
                 
                 float currentMaxFrictionForce = w.normalForce * coefStaticFriction;
                 float lateralForce = lateralFriction * currentMaxFrictionForce * Time.fixedDeltaTime;
-                float longitudinalForce = w.torque / Mathf.Max(w.size, 0.001f);
-                bool handbraking = Input.GetKey(KeyCode.Space);
+                float longitudinalForce = 0f;
+                bool handbraking = Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
             if (handbraking)
                 w.angularVelocity = 0f;
 
@@ -269,5 +283,7 @@ public class PlayerMov : MonoBehaviour
                     Space.Self
                 );
             }
+       
+        rb.AddForce(transform.forward * userInput.y * driveForce, ForceMode.Force);
         }
 }
